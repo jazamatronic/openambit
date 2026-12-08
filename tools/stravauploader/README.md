@@ -3,25 +3,35 @@ This script upload your logs to Strava website using Strava API v3.
 Installation
 ============
 
-No special dependancy is needed except Python3 interpreter.
+Needs Python 3 and the `requests` module.
 
-First, you have to fill _config.py_ with the right values :
+Create your own application at https://www.strava.com/settings/api and set its
+"Authorization Callback Domain" to `localhost`. Then run once:
 
-  * CLIENT_ID
-  * CLIENT_SECRET
-  * ACCESS_TOKEN
+    strava_uploader.py --setup
 
-To get them, go to https://www.strava.com/settings/api
+It asks for the application's Client ID and Client Secret, opens the Strava login page
+in your browser and stores the credentials and tokens in `~/.openambit/strava_auth.json`
+(mode 600, outside the git tree; override with `STRAVA_AUTH_FILE`). The access token is
+then refreshed automatically: no new browser login is needed unless access is revoked
+(`--login` forces one).
 
-Create an application, then copy your values
+`config.py` is no longer used.
 
 
 Usage
 =====
 
-    strava_uploader.py -l LOGS [LOGS ...]
+    strava_uploader.py [--done-dir DIR] FILE [FILE ...]
+    strava_uploader.py -l FILE [FILE ...]
 
-Valid logs are *.fit, *.tcx and *.gpx
+Valid files are *.fit, *.tcx and *.gpx (optionally .gz). With `--done-dir`, files uploaded
+or already on Strava (duplicates) are moved to DIR. Exit status is 1 if any upload failed.
+
+openambit workflow (tools/):
+
+    convert_all_log_to_x.sh    # new ~/.openambit logs -> ~/.openambit/to_upload/*.gpx|tcx
+    upload_strava.sh           # upload ~/.openambit/to_upload, move them to to_upload/uploaded
 
 
 Git repository

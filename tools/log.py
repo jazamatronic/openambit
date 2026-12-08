@@ -245,6 +245,8 @@ class Log():
     activity_type_name: str
     # Start time in UTC (header DateTime is local time), None if no sample has a UTC stamp
     utc_start: datetime | None = None
+    # Header ActivityType number (e.g. 1 = Other sports, 95 = Indoor training)
+    activity_type: int | None = None
     sample_list: List[Log.Sample] = field(default_factory=list)
 
     @classmethod
@@ -275,6 +277,10 @@ class Log():
         _datetime = datetime.strptime(datetime_str, Log.DATETIME_FMT)
 
         log = Log(_datetime, activity_name, activity_type_name)
+
+        activity_type_str = header.findtext("ActivityType")
+        if activity_type_str and activity_type_str.isdigit():
+            log.activity_type = int(activity_type_str)
 
         # Derive the UTC start from the first sample carrying both UTC and Time
         for sample_element in log_element.iterfind("Samples/Sample"):

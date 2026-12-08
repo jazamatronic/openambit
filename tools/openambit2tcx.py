@@ -12,14 +12,18 @@ LOG_LEVEL_DEFAULT = logging.INFO
 LOG_LEVEL_VERBOSE = logging.DEBUG
 LOG_FMT = "[%(levelname)5s][%(name)12s] %(message)s"
 
-# TCX only allows these three sports
+# TCX only allows these three sports, keyed by Header ActivityTypeName or Activity
 TCX_SPORT_MAP = {
     "Running": "Running",
+    "Treadmill": "Running",
+    "Trail running": "Running",
     "Cycling": "Biking",
+    "Indoor cycling": "Biking",
+    "Mountain biking": "Biking",
 }
 
 def tcx_sport(log: Log) -> str:
-    return TCX_SPORT_MAP.get(log.activity_type_name, "Other")
+    return TCX_SPORT_MAP.get(log.activity_type_name) or TCX_SPORT_MAP.get(log.activity_name, "Other")
 
 def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = "", sport: str = ""):
 
@@ -150,6 +154,7 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = "", sport: str =
 
         tcx.add_activity(activity)
         tcx.export(tcx_file_path)
+        return tcx_file_path
 
 def main():
     parser = ArgumentParser(prog="openambit2tcx", description="Convert Ambit log file to tcx")
