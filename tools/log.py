@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 import textwrap
 from typing import List
@@ -44,6 +44,7 @@ class Log():
     class PeriodicSample(Sample):
         type = "periodic"
         utc: datetime | None = None
+        heart_rate: int | None = None
         cadence: int | None = None
         energy_consumption: int | None = None
         temperature: int | None = None
@@ -68,6 +69,11 @@ class Log():
                 # UTC format = 2024-04-10T04:22:47.905Z
                 # Strip trailling ms
                 utc = datetime.strptime(utc_str[:-len(".000Z")], Log.DATETIME_FMT)
+
+            heart_rate = None
+            heart_rate_str = sample.findtext("HR")
+            if heart_rate_str:
+                heart_rate = int(heart_rate_str)
 
             cadence = None
             cadence_str = sample.findtext("Cadence")
@@ -103,6 +109,7 @@ class Log():
                 cls.type,
                 time,
                 utc=utc,
+                heart_rate=heart_rate,
                 cadence=cadence,
                 energy_consumption=energy_consumption,
                 temperature=temperature,
@@ -222,7 +229,7 @@ class Log():
                 utc = datetime.strptime(utc_str[:-len(".000Z")], Log.DATETIME_FMT)
 
             lap_element = sample.find("Lap")
-            if not lap_element:
+            if lap_element is None:
                 logger.error("Get Lap FAILED")
                 return None
 
@@ -236,6 +243,8 @@ class Log():
     _datetime: datetime
     activity_name: str
     activity_type_name: str
+    # Start time in UTC (header DateTime is local time), None if no sample has a UTC stamp
+    utc_start: datetime | None = None
     sample_list: List[Log.Sample] = field(default_factory=list)
 
     @classmethod
@@ -244,7 +253,7 @@ class Log():
         logger = logging.getLogger("Log::from_xml")
 
         header = log_element.find("Header")
-        if not header:
+        if header is None:
             logger.error("Get Header FAILED")
             return None
 
@@ -258,14 +267,23 @@ class Log():
             logger.error("Get Header/Activity FAILED")
             return
 
-        activity_type_name = header.findtext("ActivityTypeName")
+        # ActivityTypeName is absent from many logs (e.g. "Other sports")
+        activity_type_name = header.findtext("ActivityTypeName") or ""
         if not activity_type_name:
-            logger.error("Get Header/ActivityTypeName FAILED")
-            return
+            logger.debug("No Header/ActivityTypeName")
 
         _datetime = datetime.strptime(datetime_str, Log.DATETIME_FMT)
 
         log = Log(_datetime, activity_name, activity_type_name)
+
+        # Derive the UTC start from the first sample carrying both UTC and Time
+        for sample_element in log_element.iterfind("Samples/Sample"):
+            utc_str = sample_element.findtext("UTC")
+            time_str = sample_element.findtext("Time")
+            if utc_str and time_str:
+                utc = datetime.strptime(utc_str[:-len(".000Z")], Log.DATETIME_FMT)
+                log.utc_start = utc - timedelta(milliseconds=int(time_str))
+                break
 
         for sample_element in log_element.iterfind("Samples/Sample"):
             sample = Log.Sample.from_xml(sample_element)

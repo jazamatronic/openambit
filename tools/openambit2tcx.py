@@ -12,7 +12,16 @@ LOG_LEVEL_DEFAULT = logging.INFO
 LOG_LEVEL_VERBOSE = logging.DEBUG
 LOG_FMT = "[%(levelname)5s][%(name)12s] %(message)s"
 
-def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
+# TCX only allows these three sports
+TCX_SPORT_MAP = {
+    "Running": "Running",
+    "Cycling": "Biking",
+}
+
+def tcx_sport(log: Log) -> str:
+    return TCX_SPORT_MAP.get(log.activity_type_name, "Other")
+
+def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = "", sport: str = ""):
 
     logger = logging.getLogger("convert_log_to_tcx")
 
@@ -28,7 +37,7 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
         tcx = Tcx()
 
         log_element = root.find("Log")
-        if not log_element:
+        if log_element is None:
             logger.error("Get Log FAILED")
             return
 
@@ -37,14 +46,17 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
             logger.error("Get Log.from_xml FAILED")
             return
 
-        start_datetime = log._datetime
-        activity_type_name = log.activity_type_name
-        if log.activity_type_name == "Aerobics":
-            activity_type_name = "workout"
-        activity = Tcx.Activity(id=start_datetime, name=log.activity_name, sport=activity_type_name)
+        # TCX times are UTC; the header DateTime is local time
+        start_datetime = log.utc_start or log._datetime
+        if not log.utc_start:
+            logger.warning("No UTC timestamp in log, using local start time")
+        if not sport:
+            sport = tcx_sport(log)
+        logger.debug("sport = %s", sport)
+        activity = Tcx.Activity(id=start_datetime, name=log.activity_name, sport=sport)
 
-        gps_available = False
         last_time: int | None = None
+        last_trackpoint_time: datetime | None = None
         distance = 0
         altitude: float | None = None
         position: Tcx.Activity.Lap.Track.Trackpoint.Position | None = None
@@ -58,8 +70,10 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
             if isinstance(sample, Log.PeriodicSample):
 
                 seconds = int(sample.time / 1000)
-                _datetime = start_datetime + timedelta(seconds=seconds)
+                _datetime = sample.utc or start_datetime + timedelta(seconds=seconds)
 
+                if sample.heart_rate is not None:
+                    heart_rate = sample.heart_rate
                 if sample.distance is not None:
                     distance = sample.distance
                 if sample.altitude is not None:
@@ -67,22 +81,26 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
                 if sample.cadence is not None:
                     cadence = sample.cadence
 
-                if not gps_available:
-                    if last_time is None or seconds - last_time >= 5:
-                        last_time = seconds
+                # Periodic samples carry HR, so always emit them (at most every 5 s),
+                # without a position: repeating the last GPS fix would add fake jitter
+                if last_time is None or seconds - last_time >= 5:
+                    last_time = seconds
+                    if last_trackpoint_time is None or _datetime > last_trackpoint_time:
+                        last_trackpoint_time = _datetime
                         trackpoint = Tcx.Activity.Lap.Track.Trackpoint(
                             _datetime,
                             distance=distance,
                             altitude=altitude,
-                            position=position,
                             heart_rate=heart_rate,
                             cadence=cadence)
                         track.add_trackpoint(trackpoint)
 
             elif isinstance(sample, Log.GpsSmallSample):
-                gps_available = True
 
                 _datetime = sample.utc
+                if last_trackpoint_time is not None and _datetime <= last_trackpoint_time:
+                    continue
+                last_trackpoint_time = _datetime
 
                 position = Tcx.Activity.Lap.Track.Trackpoint.Position(
                     float(sample.latitude) / 10000000,
@@ -104,7 +122,8 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
                 if "Interval" not in sample_lap.type:
                     continue
 
-                _datetime = sample_lap._datetime
+                # Lap DateTime is local time, prefer the sample's UTC stamp
+                _datetime = sample.utc or sample_lap._datetime
 
                 # Lap complete
                 lap.total_time = sample_lap.duration
@@ -136,6 +155,8 @@ def main():
     parser = ArgumentParser(prog="openambit2tcx", description="Convert Ambit log file to tcx")
     parser.add_argument("log_path", help="Path to input log file")
     parser.add_argument("-o", "--out", default="", help="Path to output tcx file")
+    parser.add_argument("-s", "--sport", default="", choices=["", "Running", "Biking", "Other"],
+        help="TCX sport (default: from log activity type, Other if unknown)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -144,7 +165,7 @@ def main():
         log_level = LOG_LEVEL_VERBOSE
     logging.basicConfig(format=LOG_FMT, level=log_level)
 
-    convert_log_to_tcx(args.log_path, args.out)
+    convert_log_to_tcx(args.log_path, args.out, args.sport)
 
 if __name__ == "__main__":
     main()

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 import textwrap
+from xml.sax.saxutils import escape
 from typing import List
 
 DATETIME_NONE = datetime(1, 1, 1)
@@ -60,24 +61,30 @@ class Tcx():
 
                     def to_xml(self):
 
+                        # Element order is fixed by the TCX schema:
+                        # Time, Position, AltitudeMeters, DistanceMeters, HeartRateBpm, Extensions
                         ret = format_txt(f"""
                             <Trackpoint>
                                 <Time>{self.time.strftime(Tcx.DATETIME_FMT)}</Time>
-                                <DistanceMeters>{self.distance}</DistanceMeters>
                             """)
+
+                        if self.position:
+                            ret += textwrap.indent(self.position.to_xml(), "    ")
 
                         if self.altitude is not None:
                             ret += textwrap.indent(format_txt(f"""
                                     <AltitudeMeters>{self.altitude}</AltitudeMeters>
                                 """), "    ")
 
-                        if self.position:
-                            ret += textwrap.indent(self.position.to_xml(), "    ")
+                        ret += textwrap.indent(format_txt(f"""
+                            <DistanceMeters>{self.distance}</DistanceMeters>
+                            """), "    ")
 
-                        if self.heart_rate is not None:
+                        # HeartRateBpm value must be 1..255
+                        if self.heart_rate:
                             ret += textwrap.indent(format_txt(f"""
-                                <HeartRateBpm xsi:type="HeartRateInBeatsPerMinute_t">
-                                    <Value>{self.heart_rate}</Value>
+                                <HeartRateBpm>
+                                    <Value>{int(self.heart_rate)}</Value>
                                 </HeartRateBpm>
                             """), "    ")
 
@@ -137,19 +144,24 @@ class Tcx():
                     if len(self.track_list) > 0:
                         if len(self.track_list[0].trackpoint_list) > 0:
                             end_time = self.track_list[-1].trackpoint_list[-1].time
-                            self.total_time = (end_time - self.start_time).seconds
+                            self.total_time = (end_time - self.start_time).total_seconds()
+
+                if self.distance == 0.0:
+                    if len(self.track_list) > 0:
+                        if len(self.track_list[-1].trackpoint_list) > 0:
+                            self.distance = self.track_list[-1].trackpoint_list[-1].distance
 
                 heart_rate_list: List[int] = []
                 for track in self.track_list:
                     for trackpoint in track.trackpoint_list:
-                        if trackpoint.heart_rate is not None:
+                        if trackpoint.heart_rate:
                             heart_rate_list += [trackpoint.heart_rate]
                 if self.max_heart_rate == 0:
                     if len(heart_rate_list) > 0:
                         self.max_heart_rate = max(heart_rate_list)
                 if self.avg_heart_rate == 0:
                     if len(heart_rate_list) > 0:
-                        self.avg_heart_rate = int(self.max_heart_rate / len(heart_rate_list))
+                        self.avg_heart_rate = round(sum(heart_rate_list) / len(heart_rate_list))
 
             def to_xml(self):
                 ret = format_txt(f"""
@@ -158,15 +170,24 @@ class Tcx():
                         <DistanceMeters>{self.distance}</DistanceMeters>
                         <MaximumSpeed>{self.max_speed}</MaximumSpeed>
                         <Calories>{self.calories}</Calories>
-                        <AverageHeartRateBpm xsi:type="HeartRateInBeatsPerMinute_t">
+                    """)
+                # Heart rate summaries are optional, and 0 is not a valid value
+                if self.avg_heart_rate:
+                    ret += textwrap.indent(format_txt(f"""
+                        <AverageHeartRateBpm>
                             <Value>{self.avg_heart_rate}</Value>
                         </AverageHeartRateBpm>
-                        <MaximumHeartRateBpm xsi:type="HeartRateInBeatsPerMinute_t">
+                        """), "    ")
+                if self.max_heart_rate:
+                    ret += textwrap.indent(format_txt(f"""
+                        <MaximumHeartRateBpm>
                             <Value>{self.max_heart_rate}</Value>
                         </MaximumHeartRateBpm>
-                        <Intensity>{self.intensity}</Intensity>
-                        <TriggerMethod>{self.trigger_method}</TriggerMethod>
-                    """)
+                        """), "    ")
+                ret += textwrap.indent(format_txt(f"""
+                    <Intensity>{self.intensity}</Intensity>
+                    <TriggerMethod>{self.trigger_method}</TriggerMethod>
+                    """), "    ")
                 for track in self.track_list:
                     ret += textwrap.indent(track.to_xml(), "    ")
                 ret += format_txt(f"""
@@ -186,10 +207,14 @@ class Tcx():
             ret = format_txt(f"""
                 <Activity Sport="{self.sport}">
                     <Id>{self.id.strftime(Tcx.DATETIME_FMT)}</Id>
-                    <Name>{self.name}</Name>
                 """)
             for lap in self.lap_list:
                 ret += textwrap.indent(lap.to_xml(), "    ")
+            # The schema has no <Name>; Notes (after the laps) is the closest place for it
+            if self.name:
+                ret += textwrap.indent(format_txt(f"""
+                    <Notes>{escape(self.name)}</Notes>
+                    """), "    ")
             ret += format_txt(f"""
                 </Activity>
                 """)
@@ -211,6 +236,7 @@ class Tcx():
             ret += textwrap.indent(activity.to_xml(), "    ")
         ret += format_txt(f"""
             </Activities>
+            </TrainingCenterDatabase>
             """)
         return ret
 
