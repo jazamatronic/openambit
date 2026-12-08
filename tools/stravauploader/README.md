@@ -16,7 +16,7 @@ in your browser and stores the credentials and tokens in `~/.openambit/strava_au
 then refreshed automatically: no new browser login is needed unless access is revoked
 (`--login` forces one).
 
-`config.py` is no longer used.
+(Credentials used to be in a `config.py` file; it was removed and must not be re-added: secrets do not belong in git.)
 
 
 Usage
