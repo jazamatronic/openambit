@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -u
 
 from argparse import ArgumentParser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import xml.etree.ElementTree as etree
 
@@ -51,9 +51,13 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = "", sport: str =
             return
 
         # TCX times are UTC; the header DateTime is local time
-        start_datetime = log.utc_start or log._datetime
-        if not log.utc_start:
-            logger.warning("No UTC timestamp in log, using local start time")
+        start_datetime = log.utc_start
+        if not start_datetime:
+            # No GPS fix, so no UTC in samples: convert the local header time with this
+            # computer's time zone (assumed to be the watch's)
+            start_datetime = log._datetime.astimezone(timezone.utc).replace(tzinfo=None)
+            logger.info("No UTC timestamp in log, start %s local = %s UTC (system time zone)",
+                log._datetime, start_datetime)
         if not sport:
             sport = tcx_sport(log)
         logger.debug("sport = %s", sport)
