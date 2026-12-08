@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env -S python3 -u
 
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
@@ -17,7 +17,9 @@ def convert_log_to_tcx(log_file_path: str, tcx_file_path: str = ""):
     logger = logging.getLogger("convert_log_to_tcx")
 
     if not tcx_file_path:
-        tcx_file_path = f"{log_file_path.removesuffix('.log')}.tcx"
+        #jja - python 3.8 doesn't have removesuffix
+        #tcx_file_path = f"{log_file_path.removesuffix('.log')}.tcx"
+        tcx_file_path = f"{log_file_path[:-4]}.tcx"
     logger.debug("tcx_file_path = %s", tcx_file_path)
 
     with open(log_file_path, "r") as log_file:

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env -S python3 -u
 
 from argparse import ArgumentParser
 import logging
@@ -19,11 +19,15 @@ def convert_log_to_x(log_file_path: str, out_dir_path: str = "", average_hr=True
 
     logger.debug("log_file_path = %s", log_file_path)
 
-    log_file_basename = os.path.basename(log_file_path).removesuffix('.log')
+    #jja - no removesuffix in python 3.8
+    #log_file_basename = os.path.basename(log_file_path).removesuffix('.log')
+    log_file_basename, lf_extension = os.path.splitext(log_file_path)
     logger.debug("log_file_basename = %s", log_file_basename)
 
     if not out_dir_path:
-        out_dir_path = f"{log_file_path.removesuffix('.log')}"
+        #out_dir_path = f"{log_file_path.removesuffix('.log')}"
+        #out_dir_path = log_file_basename
+        out_dir_path = "./"
     logger.debug("out_dir_path = %s", out_dir_path)
 
     with open(log_file_path, "r") as log_file:

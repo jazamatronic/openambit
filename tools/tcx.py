@@ -9,9 +9,14 @@ from typing import List
 DATETIME_NONE = datetime(1, 1, 1)
 
 def format_txt(txt: str):
-    txt = textwrap.dedent(txt.removeprefix("\n"))
+    #jja - python 3.8 doesn't have removeprefix
+    #txt = textwrap.dedent(txt.removeprefix("\n"))
+    if txt.startswith('\n'):
+        txt = txt[1:]
+    txt = textwrap.dedent(txt)
     while txt.endswith(" "):
-        txt.removesuffix(" ")
+        txt = txt[:-1]
+        #txt.removesuffix(" ")
     return txt
 
 @dataclass

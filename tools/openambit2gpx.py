@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env -S python3 -u
 
 """ converts the *.log files produced by openambit in ~/.openambit/ to standard gpx format.
 usage: ./openambit2gpx.py inputfile outputFile
@@ -74,6 +74,8 @@ class ibiToHr(object):
         
         self.hrLast = hr
         ret = None if self.hrLast == 0 else str(int(self.hrLast))
+        # jja
+        #print(f"HR from IBI: {ret}")
         return ret
 
 
@@ -89,8 +91,11 @@ def main(fileIn, fileOut, average_hr=True):
     fOut.write('<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="openambit2gpx" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gpxdata="http://www.cluetrust.com/XML/GPXDATA/1/0" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd http://www.cluetrust.com/XML/GPXDATA/1/0 http://www.cluetrust.com/Schemas/gpxdata10.xsd">\n')
     fOut.write(" <trk>\n")
 
+
     header_element = rootIn.find("Log/Header")
-    if header_element:
+    #DeprecationWarning: Testing an element's truth value will raise an exception in future versions.  Use specific 'len(elem)' or 'elem is not None' test instead.
+   # if header_element:
+    if header_element is not None:
         activity = header_element.findtext("Activity")
         if activity:
             fOut.write(f"  <name>{activity}</name>\n")
@@ -141,6 +146,8 @@ def main(fileIn, fileOut, average_hr=True):
         hr=element.findtext("HR") if element.findtext("HR")!=None else hrLast
         if hr == None:
             hr = ibiconvertor.ibiToHr(element)
+        #jja
+        #print(f"{time} : {hr}")
 
         cadence=element.findtext("Cadence") if element.findtext("Cadence")!=None else cadenceLast
         power=element.findtext("BikePower") if element.findtext("BikePower")!=None else powerLast
