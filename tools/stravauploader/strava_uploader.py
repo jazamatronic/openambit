@@ -69,8 +69,11 @@ class Auth:
     def setup(self, client_id=None, client_secret=None):
         print('Strava API application settings: https://www.strava.com/settings/api')
         print('Its "Authorization Callback Domain" must be: localhost')
-        client_id = client_id or input('Client ID: ').strip()
-        client_secret = client_secret or getpass.getpass('Client Secret: ').strip()
+        try:
+            client_id = client_id or input('Client ID: ').strip()
+            client_secret = client_secret or getpass.getpass('Client Secret: ').strip()
+        except EOFError:
+            raise AuthError('--setup needs an interactive terminal to ask for the Client ID and Secret')
         if not client_id.isdigit() or not client_secret:
             raise AuthError('Invalid Client ID or Client Secret')
         self.data = {'client_id': int(client_id), 'client_secret': client_secret}
